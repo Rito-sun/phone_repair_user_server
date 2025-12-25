@@ -1,0 +1,58 @@
+spring:
+  application:
+    name: phone_repair_user
+
+  # 数据库连接配置（Spring Boot 3.x 写法）
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/phone_repair_system?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: 123456
+    hikari:
+      connection-timeout: 30000
+      maximum-pool-size: 10
+      minimum-idle: 5
+
+  # DevTools 热部署配置
+  devtools:
+    restart:
+      enabled: true
+      additional-paths: src/main/java
+
+# MyBatis-Plus 配置（注意：不是 mybatis）
+mybatis-plus:
+  # 实体扫描，多个package用逗号或者分号分隔
+  type-aliases-package: com.phonerepair.pojo
+  # 指定 mapper.xml 的位置（如果没有XML文件可以省略）
+  # mapper-locations: classpath:mapper/*.xml
+  configuration:
+    # 是否开启自动驼峰命名规则映射:从数据库列名到Java属性名
+    map-underscore-to-camel-case: true
+    # 配置日志实现（可选）
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      # 主键类型  AUTO:"数据库ID自增", INPUT:"用户输入ID", ID_WORKER:"全局唯一ID (数字类型唯一ID)", UUID:"全局唯一ID UUID";
+      id-type: auto
+      # 字段策略 IGNORED:"忽略判断", NOT_NULL:"非 NULL 判断"), NOT_EMPTY:"非空判断"
+      field-strategy: NOT_NULL
+      # 数据库类型
+      db-type: mysql
+      # 逻辑删除配置
+      logic-delete-field: isDeleted  # 逻辑删除字段名
+      logic-delete-value: 1         # 逻辑已删除值
+      logic-not-delete-value: 0     # 逻辑未删除值
+
+# 日志配置
+logging:
+  level:
+    com.phonerepair.mapper: debug  # 调试SQL日志
+    com.baomidou.mybatisplus: debug
+  pattern:
+    console: '%d{yyyy-MM-dd HH:mm:ss} - %msg%n'
+
+# 服务配置
+server:
+  port: 5174
+  servlet:
+    context-path: /phonerepair
