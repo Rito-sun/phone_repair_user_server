@@ -16,7 +16,7 @@ import java.time.LocalDateTime;
 public class User {
 
     @TableId(value = "user_id", type = IdType.AUTO)
-    private Long userId;
+    private Integer userId;
 
     private String userName;     // MP会自动转换为下划线 user_name
     private String userEmail;    // user_email
@@ -31,7 +31,7 @@ public class User {
 
     private String avatar;       // 直接对应 avatar
 
-    private LocalDate birthday;  // 生日，LocalDate对应DATE
+    private LocalDateTime birthday;  // 生日，LocalDate对应DATE
 
     private Boolean isActive;    // is_active
 
