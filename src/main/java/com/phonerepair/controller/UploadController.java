@@ -38,7 +38,7 @@ public class UploadController {
             }
 
             // 检查文件大小 (2MB限制)
-            long maxSize = 2 * 1024 * 1024; // 2MB
+            long maxSize = 10 * 1024 * 1024; // 2MB
             if (file.getSize() > maxSize) {
                 return Result.error("文件大小不能超过2MB");
             }
