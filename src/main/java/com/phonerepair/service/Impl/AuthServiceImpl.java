@@ -11,11 +11,11 @@ import com.phonerepair.vo.Result;
 import com.phonerepair.vo.UserVO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.DigestUtils;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -65,13 +65,7 @@ public class AuthServiceImpl implements AuthService {
             String token = jwtUtil.generateToken(claims);
             log.info("登录成功, 生成Token: userId={}, email={}", user.getUserId(), user.getUserEmail());
 
-            // 4. 更新最后登录时间（如果需要）
-            // User updateUser = new User();
-            // updateUser.setId(user.getId());
-            // updateUser.setLastLoginTime(LocalDateTime.now());
-            // userMapper.updateById(updateUser);
-
-            // 5. 转换VO并返回
+            // 4. 转换VO并返回
             UserVO userVO = UserVO.convertToVO(user);
 
             Map<String, Object> data = new HashMap<>();
@@ -88,11 +82,81 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public Result register(RegisterDTO registerDTO) {
+        log.info("用户注册请求: email={}, username={}",
+                registerDTO.getUserEmail(), registerDTO.getUserName());
 
+        try {
+            // 1. 检查邮箱是否已存在
+            LambdaQueryWrapper<User> emailQuery = new LambdaQueryWrapper<>();
+            emailQuery.eq(User::getUserEmail, registerDTO.getUserEmail());
+            User existingUser = userMapper.selectOne(emailQuery);
 
-    return null;
+            if (existingUser != null) {
+                log.warn("注册失败: 邮箱已存在, email={}", registerDTO.getUserEmail());
+                return Result.error("该邮箱已被注册");
+            }
 
+            // 2. 检查手机号是否已存在（如果提供了手机号）
+            if (registerDTO.getUserPhone() != null && !registerDTO.getUserPhone().isEmpty()) {
+                LambdaQueryWrapper<User> phoneQuery = new LambdaQueryWrapper<>();
+                phoneQuery.eq(User::getUserPhone, registerDTO.getUserPhone());
+                User phoneUser = userMapper.selectOne(phoneQuery);
+
+                if (phoneUser != null) {
+                    log.warn("注册失败: 手机号已存在, phone={}", registerDTO.getUserPhone());
+                    return Result.error("该手机号已被注册");
+                }
+            }
+
+            // 3. 创建新用户
+            User newUser = new User();
+            newUser.setUserName(registerDTO.getUserName());
+            newUser.setUserEmail(registerDTO.getUserEmail());
+
+            // 密码加密存储
+            String encryptedPassword = DigestUtils.md5DigestAsHex(
+                    registerDTO.getUserPassword().getBytes()
+            );
+            newUser.setUserPassword(encryptedPassword);
+
+            newUser.setUserPhone(registerDTO.getUserPhone());
+            newUser.setUserGender("secret"); // 默认性别为保密
+            newUser.setIsActive(true);
+            newUser.setCreatedAt(LocalDateTime.now());
+            newUser.setUpdatedAt(LocalDateTime.now());
+
+            // 4. 保存到数据库
+            int result = userMapper.insert(newUser);
+
+            if (result <= 0) {
+                log.error("注册失败: 数据库插入失败, email={}", registerDTO.getUserEmail());
+                return Result.error("注册失败，请稍后重试");
+            }
+
+            log.info("注册成功: userId={}, email={}", newUser.getUserId(), newUser.getUserEmail());
+
+            // 5. 自动登录：生成token
+            Map<String, Object> claims = new HashMap<>();
+            claims.put("userId", newUser.getUserId());
+            claims.put("email", newUser.getUserEmail());
+            claims.put("username", newUser.getUserName());
+
+            String token = jwtUtil.generateToken(claims);
+
+            // 6. 返回用户信息和token
+            UserVO userVO = UserVO.convertToVO(newUser);
+
+            Map<String, Object> data = new HashMap<>();
+            data.put("token", token);
+            data.put("user", userVO);
+
+            return Result.success("注册成功", data);
+
+        } catch (Exception e) {
+            log.error("注册异常: email={}, error={}",
+                    registerDTO.getUserEmail(), e.getMessage(), e);
+            return Result.error("注册失败，系统异常");
+        }
     }
-
 
 }
