@@ -1,6 +1,13 @@
 spring:
   application:
     name: phone_repair_user
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+    web:
+      resources:
+        static-locations: classpath:/static/,file:${file.upload.path}
 
   # 数据库连接配置（Spring Boot 3.x 写法）
   datasource:
@@ -12,12 +19,10 @@ spring:
       connection-timeout: 30000
       maximum-pool-size: 10
       minimum-idle: 5
+file:
+  upload:
+    path: D:/idalproject/phone_repair_user_server/uploads
 
-  # DevTools 热部署配置
-  devtools:
-    restart:
-      enabled: true
-      additional-paths: src/main/java
 
 # MyBatis-Plus 配置（注意：不是 mybatis）
 mybatis-plus:
