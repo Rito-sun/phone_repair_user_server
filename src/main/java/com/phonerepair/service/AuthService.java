@@ -19,6 +19,13 @@ public interface AuthService {
      */
     Result register(RegisterDTO registerDTO);
 
+    /**
+     * 检查是否存在该邮箱
+     * @param email
+     * @return
+     */
+    Result checkEmail(String email);
+
 //    /**
 //     * 用户登出
 //     * @param token JWT令牌

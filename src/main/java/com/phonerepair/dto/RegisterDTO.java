@@ -16,5 +16,8 @@ public class RegisterDTO {
     private String userEmail;
 
     @NotBlank(message = "密码不能为空")
-    private Integer userPassword;
+    private String userPassword;
+
+    @NotBlank(message = "手机号不能为空")
+    private String userPhone;
 }
