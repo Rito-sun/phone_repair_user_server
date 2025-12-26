@@ -70,7 +70,6 @@ public class AuthController {
     /**
      *
      * @param registerDTO
-     * @param bindingResult
      * @return
      */
         @PostMapping("/register")
