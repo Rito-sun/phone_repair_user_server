@@ -1,6 +1,10 @@
 package com.phonerepair.service.Impl;
 
+import cn.hutool.core.util.RandomUtil;
+import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.phonerepair.dto.ForgetPasswordDTO;
 import com.phonerepair.dto.LoginDTO;
 import com.phonerepair.dto.RegisterDTO;
 import com.phonerepair.mapper.UserMapper;
@@ -10,16 +14,25 @@ import com.phonerepair.util.JwtUtil;
 import com.phonerepair.vo.Result;
 import com.phonerepair.vo.UserVO;
 import jakarta.annotation.Resource;
+import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeUtility;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 import org.springframework.util.DigestUtils;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 @Slf4j
@@ -37,6 +50,20 @@ public class AuthServiceImpl implements AuthService {
     @Resource
     private JwtUtil jwtUtil;
 
+    @Resource
+    private StringRedisTemplate stringRedisTemplate;
+    @Resource
+    private JavaMailSender javaMailSender;
+
+    @Value("${spring.mail.username}")
+    private String fromEmail;  // 配置的发件邮箱
+
+
+    /**
+     * 用户登录
+     * @param loginDTO 登录参数
+     * @return
+     */
     @Override
     public Result login(LoginDTO loginDTO) {
         log.info("用户登录请求: email={}", loginDTO.getEmail());
@@ -73,11 +100,6 @@ public class AuthServiceImpl implements AuthService {
             String token = jwtUtil.generateToken(claims);
             log.info("登录成功, 生成Token: userId={}, email={}", user.getUserId(), user.getUserEmail());
 
-            // 4. 更新最后登录时间（如果需要）
-            // User updateUser = new User();
-            // updateUser.setId(user.getId());
-            // updateUser.setLastLoginTime(LocalDateTime.now());
-            // userMapper.updateById(updateUser);
 
             // 5. 转换VO并返回
             UserVO userVO = UserVO.convertToVO(user);
@@ -200,9 +222,14 @@ public class AuthServiceImpl implements AuthService {
         }
     }
 
+    /**
+     * 检验邮箱发送验证码
+     * @param email
+     * @return
+     */
     @Override
-    public Result checkEmail(String email) {
-        log.info("重置密码邮箱检测: email={}", email);
+    public Result sendCaptCha(String email) {
+        log.info("邮箱检测: email={}", email);
         try {
             if (!Pattern.matches(EMAIL_REGEX,email)) {
                 log.warn("请输入正确的邮箱格式 email={}", email);
@@ -220,14 +247,141 @@ public class AuthServiceImpl implements AuthService {
                 log.warn("邮箱检测失败: 用户不存在或已被禁用, email={}", email);
                 return Result.error(404,"用户不存在或账号已被禁用");
             }
-            log.warn("邮箱检测成功, email={}", email);
-            return Result.success("验证码已发送");
 
+            log.warn("邮箱检测成功, email={}", email);
+
+            }catch (Exception e){
+                 log.error("邮箱检测异常: email={}",email);
+                 return Result.error("邮箱检测异常: " + e.getMessage());
+        }
+
+            //开始制造验证码逻辑
+            // 定义Redis的key
+            //String myEmail ="2184746303@qq.com";
+            String key = "msg_"+email;
+
+            // 随机生成一个6位数字型的字符串
+            String code = RandomUtil.randomNumbers(6);
+
+
+        try {
+            SimpleMailMessage message = new SimpleMailMessage();
+            message.setFrom(fromEmail);  // 使用配置的发件邮箱
+            message.setTo(email);      // 收件人
+            message.setSubject("手机维修邮箱验证码");
+            message.setText("您的验证码是：" + code + "，有效期5分钟");
+
+            // 将生成的验证码存入Redis数据库中，并设置过期时间
+            ValueOperations<String, String> valueOperations = stringRedisTemplate.opsForValue();
+            valueOperations.set(key, code, 5L, TimeUnit.MINUTES);
+
+            javaMailSender.send(message);
+            log.info("邮件发送成功: {} -> {}", fromEmail, email);
+
+            return Result.success("邮件发送成功");
+
+        } catch (Exception e) {
+            log.error("邮件发送出现异常");
+            log.error("异常信息为" + e.getMessage());
+            return  Result.error("邮件发送出现异常: ");
+        }
+
+
+    }
+
+    /**
+     * 验证验证码
+     * @param email
+     * @return
+     */
+    @Override
+    public Result verifyCaptcha(String email) {
+        String key = "msg_"+email;
+        //从redis拿值
+        ValueOperations<String, String> valueOperations = stringRedisTemplate.opsForValue();
+        String captCha = valueOperations.get(key);
+
+        //判断验证码是否失效
+        if (StrUtil.isBlank(captCha)){
+            log.info("验证码已失效");
+            Result.error("验证码已失效");
+        }
+
+        return Result.success("验证码正确");
+
+    }
+
+    @Override
+    public Result resetPassword(ForgetPasswordDTO forgetPasswordDTO) {
+        log.info("service收到忘记密码请求: email={},newPassword={},confirmPassword={}", forgetPasswordDTO.getEmail(),forgetPasswordDTO.getNewPassword(),
+                forgetPasswordDTO.getConfirmPassword());
+
+
+        String email =forgetPasswordDTO.getEmail();
+        String newPassword=forgetPasswordDTO.getNewPassword();
+        String confirmPassword=forgetPasswordDTO.getConfirmPassword();
+
+        try {
+
+        //校验参数
+        Result formatCheckResult = checkResetPassword(forgetPasswordDTO);
+        if (formatCheckResult!=null){
+            log.warn("密码格式校验失败: {}", formatCheckResult.getMessage());
+            return formatCheckResult;
+        }
+        LambdaQueryWrapper<User> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(User::getUserEmail, email)
+                .eq(User::getIsActive, 1);
+
+        User user = userMapper.selectOne(queryWrapper);
+
+        if (user==null){
+            log.info("用户不存在");
+            return Result.error("用户不存在");
+        }
+
+            String finalPassword = DigestUtils.md5DigestAsHex(
+                    confirmPassword.getBytes()
+            );
+
+            LambdaUpdateWrapper<User> updateWrapper = new LambdaUpdateWrapper<>();
+            updateWrapper.eq(User::getUserEmail,email)  // 条件：根据用户邮箱
+                    .set(User::getUserPassword, finalPassword)  // 设置新密码
+                    .set(User::getUpdatedAt, new Date());  // 更新时间
+            Integer res = userMapper.update( user,updateWrapper);
+            log.info("重置密码成功，修改行数："+res);
+            return Result.success("重置密码成功");
 
         }catch (Exception e){
-            log.error("邮箱检测异常: email={}",email);
-            return Result.error("邮箱检测异常: " + e.getMessage());
+            log.info("重置密码出现异常"+e.getMessage());
+            return Result.error("重置密码出现异常");
         }
+
+    }
+
+    /**
+     * 格式校验
+     * @param forgetPasswordDTO
+     * @return
+     */
+    private Result checkResetPassword(ForgetPasswordDTO forgetPasswordDTO) {
+        if (!StringUtils.hasText(forgetPasswordDTO.getNewPassword())) {
+            return Result.error("请输入新密码");
+        }
+        if (!Pattern.matches(PASSWORD_MIN_LENGTH, forgetPasswordDTO.getNewPassword())) {
+            return Result.error("密码至少6个字符");
+        }
+
+        if (!StringUtils.hasText(forgetPasswordDTO.getConfirmPassword())) {
+            return Result.error("请输入确认密码");
+        }
+        if (!forgetPasswordDTO.getNewPassword().equals(forgetPasswordDTO.getConfirmPassword())){
+            return Result.error("两次密码输入不一致");
+        }
+
+
+        //所有校验通过
+        return null;
     }
 
     private Result<User> checkRegister(RegisterDTO registerDTO) {

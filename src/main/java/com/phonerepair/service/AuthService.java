@@ -1,5 +1,6 @@
 package com.phonerepair.service;
 
+import com.phonerepair.dto.ForgetPasswordDTO;
 import com.phonerepair.dto.LoginDTO;
 import com.phonerepair.dto.RegisterDTO;
 import com.phonerepair.vo.Result;
@@ -24,7 +25,21 @@ public interface AuthService {
      * @param email
      * @return
      */
-    Result checkEmail(String email);
+    Result sendCaptCha(String email);
+
+    /**
+     * 验证验证码
+     * @param email
+     * @return
+     */
+    Result verifyCaptcha(String email);
+
+    /**
+     * 忘记密码时重置
+     * @param forgetPasswordDTO
+     * @return
+     */
+    Result resetPassword(ForgetPasswordDTO forgetPasswordDTO);
 
 //    /**
 //     * 用户登出

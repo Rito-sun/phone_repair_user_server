@@ -1,5 +1,6 @@
 package com.phonerepair.controller;
 
+import com.phonerepair.dto.ForgetPasswordDTO;
 import com.phonerepair.dto.LoginDTO;
 import com.phonerepair.dto.RegisterDTO;
 import com.phonerepair.service.AuthService;
@@ -83,22 +84,45 @@ public class AuthController {
         }
 
     /**
-     * 修改密码  校验邮箱
+     *   发送验证码
      *
      * 如果接收@RequestBody String email
      *实际上接收到的是："{\"email\":\"user@example.com\"}"（一个JSON字符串）
      * @param requestMap
      * @return
      */
-    @RequestMapping("/checkEmail")
-        public  Result  checkEmail(@RequestBody Map<String, String> requestMap){
+        @PostMapping("/sendCaptCha")
+        public  Result  sendCaptCha(@RequestBody Map<String, String> requestMap){
             String email = requestMap.get("email");
-            log.info("重置密码检查 email={}", email);
+            log.info("邮箱存在检测 email={}", email);
 
             if (email == null || email.trim().isEmpty()) {
                 return Result.error("邮箱不能为空");
             }
 
-            return authService.checkEmail(email);
+            return authService.sendCaptCha(email);
+        }
+
+
+    /**
+     * 校验验证码
+     * @param requestMap
+     * @return
+     */
+    @PostMapping("/verifyCaptcha")
+        public Result verifyCaptcha(@RequestBody Map<String, String> requestMap){
+            String email = requestMap.get("email");
+            log.info("邮箱 email={}", email);
+
+            return authService.verifyCaptcha(email);
+
+        }
+
+
+        @PostMapping("/resetPassword")
+        public Result resetPassword(@Valid @RequestBody ForgetPasswordDTO forgetPasswordDTO){
+            log.info("收到忘记密码请求: email={},newPassword={},confirmPassword={}", forgetPasswordDTO.getEmail(),forgetPasswordDTO.getNewPassword(),
+                    forgetPasswordDTO.getConfirmPassword());
+            return authService.resetPassword(forgetPasswordDTO);
         }
 }
