@@ -1,6 +1,7 @@
 package com.phonerepair.service;
 
 import com.phonerepair.dto.RepairRequestDTO;
+import com.phonerepair.dto.RepairRequestUpdateDTO;
 import com.phonerepair.vo.Result;
 
 public interface RepairService {
@@ -12,4 +13,6 @@ public interface RepairService {
     Result getPhoneBrands();
     Result getModelsByBrand(Integer brandId);
     Result getFaultTypes();
+    Result updateRepairRequest(Long userId, String requestId, RepairRequestUpdateDTO updateDTO);
+    Result deleteRepairRequest(Long userId, String requestId);
 }
