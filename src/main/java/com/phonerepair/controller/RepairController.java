@@ -1,6 +1,7 @@
 package com.phonerepair.controller;
 
 import com.phonerepair.dto.RepairRequestDTO;
+import com.phonerepair.dto.RepairRequestUpdateDTO;
 import com.phonerepair.service.RepairService;
 import com.phonerepair.util.JwtUtil;
 import com.phonerepair.vo.Result;
@@ -10,12 +11,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Map;
-
 @Slf4j
 @RestController
 @RequestMapping("/repair")
-@CrossOrigin(origins = "http://localhost:5173", allowCredentials = "true")
+@CrossOrigin(
+        origins = "http://localhost:5173",
+        allowCredentials = "true",
+        methods = {RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT, RequestMethod.DELETE, RequestMethod.OPTIONS}
+)
 public class RepairController {
 
     @Autowired
@@ -43,6 +46,9 @@ public class RepairController {
         }
     }
 
+
+
+
     /**
      * 获取用户的维修订单列表
      */
@@ -67,6 +73,9 @@ public class RepairController {
         }
     }
 
+
+
+
     /**
      * 获取订单详情
      */
@@ -85,6 +94,32 @@ public class RepairController {
             return Result.error("获取订单详情失败: " + e.getMessage());
         }
     }
+
+
+
+
+    /**
+     * 修改订单
+     */
+    @PutMapping("/request/{requestId}")
+    public Result updateRepairRequest(
+            @RequestHeader("Authorization") String token,
+            @PathVariable String requestId,
+            @Valid @RequestBody RepairRequestUpdateDTO updateDTO) {
+        try {
+            String jwtToken = token.substring(7);
+            Long userId = jwtUtil.getUserIdFromToken(jwtToken);
+
+            log.info("修改订单: userId={}, requestId={}, data={}", userId, requestId, updateDTO);
+            return repairService.updateRepairRequest(userId, requestId, updateDTO);
+        } catch (Exception e) {
+            log.error("修改订单失败: ", e);
+            return Result.error("修改订单失败: " + e.getMessage());
+        }
+    }
+
+
+
 
     /**
      * 取消订单
@@ -105,6 +140,30 @@ public class RepairController {
         }
     }
 
+
+
+    /**
+     * 删除订单
+     */
+    @DeleteMapping("/request/{requestId}")
+    public Result deleteRepairRequest(
+            @RequestHeader("Authorization") String token,
+            @PathVariable String requestId) {
+        try {
+            String jwtToken = token.substring(7);
+            Long userId = jwtUtil.getUserIdFromToken(jwtToken);
+
+            log.info("删除订单: userId={}, requestId={}", userId, requestId);
+            return repairService.deleteRepairRequest(userId, requestId);
+        } catch (Exception e) {
+            log.error("删除订单失败: ", e);
+            return Result.error("删除订单失败: " + e.getMessage());
+        }
+    }
+
+
+
+
     /**
      * 获取订单日志
      */
@@ -124,13 +183,11 @@ public class RepairController {
         }
     }
 
-    /**
-     * 测试接口
-     */
-    @GetMapping("/test")
-    public Result test() {
-        return Result.success("RepairController is working!");
-    }
+
+
+
+
+
 
     /**
      * 获取手机品牌列表
