@@ -8,6 +8,48 @@ spring:
     web:
       resources:
         static-locations: classpath:/static/,file:${file.upload.path}
+  # Redis 连接配置
+  data:
+    redis:
+      # 单节点配置
+      host: 192.168.126.100      # Redis 服务器地址
+      port: 6379           # Redis 端口，默认 6379
+      password: root          # Redis 密码，没有密码留空或注释掉
+      database: 1         # 使用的数据库索引，默认 0（0-15）
+      timeout: 2000ms     # 连接超时时间
+      connect-timeout: 1000ms  # 连接超时
+
+      # 连接池配置（推荐）
+      lettuce:
+        pool:
+          enabled: true
+          max-active: 8           # 连接池最大连接数
+          max-idle: 8             # 连接池最大空闲连接数
+          min-idle: 2             # 连接池最小空闲连接数
+          max-wait: 10000ms          # 连接池最大阻塞等待时间（负值表示无限制）
+          time-between-eviction-runs: -1ms  # 空闲连接回收器运行间隔
+  # mail邮箱
+  mail:
+    host: smtp.qq.com
+    port: 465
+    username: 1556212242@qq.com
+    password: mqcoivxxrgaghfae
+    default-encoding: utf-8
+    protocol: smtp
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+          ssl:
+            enable: true
+            socketFactory:
+              port: 465
+              class: javax.net.ssl.SSLSocketFactory
+
+
 
   # 数据库连接配置（Spring Boot 3.x 写法）
   datasource:

@@ -1,18 +1,16 @@
 package com.phonerepair.controller;
 
+import com.phonerepair.dto.ForgetPasswordDTO;
 import com.phonerepair.dto.LoginDTO;
 import com.phonerepair.dto.RegisterDTO;
 import com.phonerepair.service.AuthService;
 import com.phonerepair.vo.Result;
-import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Controller;
-import org.springframework.validation.BindingResult;
+
 import org.springframework.web.bind.annotation.*;
 
-import java.util.HashMap;
 import java.util.Map;
 
 
@@ -23,11 +21,18 @@ import java.util.Map;
 @Slf4j
 @RestController
 @RequestMapping("/auth")
+@RequiredArgsConstructor
 @CrossOrigin(origins = "http://localhost:5173", allowCredentials = "true")  // 添加这里
 public class AuthController {
 
-    @Resource
-    private AuthService authService;
+    //spring推荐构造函数注入，
+    //使用Lombok的注解自动生成构造函数，
+    //加上final就表示必须在初始化时赋值，巧妙的用到这个必备构造器注解，必然会生成这个注解
+    private final AuthService authService;
+
+    //Spring不推荐字段注入
+//    @Autowired
+//    private AuthService authService;
 
     /**
      *
@@ -76,5 +81,48 @@ public class AuthController {
         public Result register(@Valid @RequestBody RegisterDTO registerDTO) {
             log.info("收到注册请求: email={}, username={}", registerDTO.getUserEmail(), registerDTO.getUserName());
             return authService.register(registerDTO);
+        }
+
+    /**
+     *   发送验证码
+     *
+     * 如果接收@RequestBody String email
+     *实际上接收到的是："{\"email\":\"user@example.com\"}"（一个JSON字符串）
+     * @param requestMap
+     * @return
+     */
+        @PostMapping("/sendCaptCha")
+        public  Result  sendCaptCha(@RequestBody Map<String, String> requestMap){
+            String email = requestMap.get("email");
+            log.info("邮箱存在检测 email={}", email);
+
+            if (email == null || email.trim().isEmpty()) {
+                return Result.error("邮箱不能为空");
+            }
+
+            return authService.sendCaptCha(email);
+        }
+
+
+    /**
+     * 校验验证码
+     * @param requestMap
+     * @return
+     */
+    @PostMapping("/verifyCaptcha")
+        public Result verifyCaptcha(@RequestBody Map<String, String> requestMap){
+            String email = requestMap.get("email");
+            log.info("邮箱 email={}", email);
+
+            return authService.verifyCaptcha(email);
+
+        }
+
+
+        @PostMapping("/resetPassword")
+        public Result resetPassword(@Valid @RequestBody ForgetPasswordDTO forgetPasswordDTO){
+            log.info("收到忘记密码请求: email={},newPassword={},confirmPassword={}", forgetPasswordDTO.getEmail(),forgetPasswordDTO.getNewPassword(),
+                    forgetPasswordDTO.getConfirmPassword());
+            return authService.resetPassword(forgetPasswordDTO);
         }
 }
