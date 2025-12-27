@@ -3,6 +3,7 @@ package com.phonerepair.service.Impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.phonerepair.dto.RepairRequestDTO;
+import com.phonerepair.dto.RepairRequestUpdateDTO;
 import com.phonerepair.mapper.*;
 import com.phonerepair.pojo.*;
 import com.phonerepair.service.RepairService;
@@ -48,6 +49,13 @@ public class RepairServiceImpl implements RepairService {
         return "REP" + date + random;
     }
 
+
+    /**
+     * 增
+     * @param userId
+     * @param repairRequestDTO
+     * @return
+     */
     @Override
     @Transactional
     public Result createRepairRequest(Long userId, RepairRequestDTO repairRequestDTO) {
@@ -105,6 +113,16 @@ public class RepairServiceImpl implements RepairService {
         }
     }
 
+    /**
+     * 查
+     * @param userId
+     * @param status
+     * @param startDate
+     * @param endDate
+     * @param page
+     * @param pageSize
+     * @return
+     */
     @Override
     public Result getUserRepairRequests(Long userId, String status, String startDate, String endDate, Integer page, Integer pageSize) {
         try {
@@ -160,6 +178,13 @@ public class RepairServiceImpl implements RepairService {
         }
     }
 
+
+    /**
+     * 查详情
+     * @param userId
+     * @param requestId
+     * @return
+     */
     @Override
     public Result getRepairRequestDetail(Long userId, String requestId) {
         try {
@@ -184,6 +209,12 @@ public class RepairServiceImpl implements RepairService {
         }
     }
 
+    /**
+     * 取消订单（改）
+     * @param userId
+     * @param requestId
+     * @return
+     */
     @Override
     @Transactional
     public Result cancelRepairRequest(Long userId, String requestId) {
@@ -229,6 +260,13 @@ public class RepairServiceImpl implements RepairService {
         }
     }
 
+
+    /**
+     * 查（订单日志）
+     * @param userId
+     * @param requestId
+     * @return
+     */
     @Override
     public Result getRepairRequestLogs(Long userId, String requestId) {
         try {
@@ -258,6 +296,154 @@ public class RepairServiceImpl implements RepairService {
             return Result.error("获取订单日志失败");
         }
     }
+
+
+
+
+    /**
+     * 改
+     * @param userId
+     * @param requestId
+     * @param updateDTO
+     * @return
+     */
+    @Override
+    @Transactional
+    public Result updateRepairRequest(Long userId, String requestId, RepairRequestUpdateDTO updateDTO) {
+        try {
+            // 验证用户是否存在
+            User user = userMapper.selectById(userId);
+            if (user == null) {
+                return Result.error("用户不存在");
+            }
+
+            // 查询订单
+            LambdaQueryWrapper<RepairRequest> queryWrapper = new LambdaQueryWrapper<>();
+            queryWrapper.eq(RepairRequest::getUserId, userId)
+                    .and(wrapper -> wrapper
+                            .eq(RepairRequest::getRequestNo, requestId)
+                            .or()
+                            .eq(RepairRequest::getRequestId, requestId)
+                    );
+
+            RepairRequest repairRequest = repairRequestMapper.selectOne(queryWrapper);
+            if (repairRequest == null) {
+                return Result.error("订单不存在或无权访问");
+            }
+
+            // 只有待确认状态的订单可以修改
+            if (!"pending".equals(repairRequest.getRequestStatus())) {
+                return Result.error("只有待确认状态的订单可以修改");
+            }
+
+            // 保存旧状态用于日志
+            String oldStatus = repairRequest.getRequestStatus();
+
+            // 更新订单信息
+            repairRequest.setServiceType(updateDTO.getServiceType());
+            repairRequest.setContactPerson(updateDTO.getContactPerson());
+            repairRequest.setContactPhone(updateDTO.getContactPhone());
+            repairRequest.setProvince(updateDTO.getProvince());
+            repairRequest.setCity(updateDTO.getCity());
+            repairRequest.setDistrict(updateDTO.getDistrict());
+            repairRequest.setAddress(updateDTO.getAddress());
+            repairRequest.setFloor(updateDTO.getFloor());
+            repairRequest.setNotes(updateDTO.getNotes());
+
+            // 更新故障类型
+            String faultIds = updateDTO.getFaultIds().stream()
+                    .map(String::valueOf)
+                    .collect(Collectors.joining(","));
+            repairRequest.setFaultIds(faultIds);
+
+            // 更新预约时间（如果有）
+            if (updateDTO.getAppointmentTime() != null && !updateDTO.getAppointmentTime().isEmpty()) {
+                try {
+                    DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+                    LocalDateTime appointmentTime = LocalDateTime.parse(updateDTO.getAppointmentTime(), formatter);
+                    repairRequest.setAppointmentTime(appointmentTime);
+                } catch (Exception e) {
+                    log.warn("预约时间格式错误: {}", updateDTO.getAppointmentTime());
+                }
+            }
+
+            repairRequest.setUpdatedAt(LocalDateTime.now());
+
+            int result = repairRequestMapper.updateById(repairRequest);
+
+            if (result > 0) {
+                // 创建订单修改日志
+                RepairRequestLog log = new RepairRequestLog();
+                log.setRequestId(repairRequest.getRequestId());
+                log.setOldStatus(oldStatus);
+                log.setNewStatus(repairRequest.getRequestStatus());
+                log.setOperatorType("user");
+                log.setNotes("用户修改订单信息");
+                log.setCreatedAt(LocalDateTime.now());
+                repairRequestLogMapper.insert(log);
+
+                return Result.success("订单修改成功");
+            } else {
+                return Result.error("订单修改失败");
+            }
+        } catch (Exception e) {
+            log.error("修改订单失败: userId={}, requestId={}", userId, requestId, e);
+            return Result.error("修改订单失败: " + e.getMessage());
+        }
+    }
+
+
+    /**
+     * 删
+     * @param userId
+     * @param requestId
+     * @return
+     */
+    @Override
+    @Transactional
+    public Result deleteRepairRequest(Long userId, String requestId) {
+        try {
+            // 查询订单
+            LambdaQueryWrapper<RepairRequest> queryWrapper = new LambdaQueryWrapper<>();
+            queryWrapper.eq(RepairRequest::getUserId, userId)
+                    .and(wrapper -> wrapper
+                            .eq(RepairRequest::getRequestNo, requestId)
+                            .or()
+                            .eq(RepairRequest::getRequestId, requestId)
+                    );
+
+            RepairRequest repairRequest = repairRequestMapper.selectOne(queryWrapper);
+            if (repairRequest == null) {
+                return Result.error("订单不存在或无权访问");
+            }
+
+            // 只有特定状态的订单可以删除（例如：已取消或已完成超过30天）
+            if (!"cancelled".equals(repairRequest.getRequestStatus())) {
+                return Result.error("只有已取消的订单可以删除");
+            }
+
+            // 删除订单日志
+            LambdaQueryWrapper<RepairRequestLog> logQuery = new LambdaQueryWrapper<>();
+            logQuery.eq(RepairRequestLog::getRequestId, repairRequest.getRequestId());
+            repairRequestLogMapper.delete(logQuery);
+
+            // 删除订单
+            int result = repairRequestMapper.deleteById(repairRequest.getRequestId());
+
+            if (result > 0) {
+                return Result.success("订单删除成功");
+            } else {
+                return Result.error("订单删除失败");
+            }
+        } catch (Exception e) {
+            log.error("删除订单失败: userId={}, requestId={}", userId, requestId, e);
+            return Result.error("删除订单失败: " + e.getMessage());
+        }
+    }
+
+
+
+
 
     @Override
     public Result getPhoneBrands() {
@@ -294,6 +480,7 @@ public class RepairServiceImpl implements RepairService {
             return Result.error("获取故障类型列表失败");
         }
     }
+
 
     // 转换为VO
     private RepairRequestVO convertToVO(RepairRequest repairRequest) {
